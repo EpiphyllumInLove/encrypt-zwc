@@ -9,7 +9,6 @@ import { resolveVideo, coverSrc, parseInput, extractLink } from './bilibili.js';
 const $ = (id) => document.getElementById(id);
 
 const els = {
-  switch: $('modeSwitch'),
   panelEnc: $('panelEnc'),
   panelDec: $('panelDec'),
   encForm: $('encForm'),
@@ -31,6 +30,8 @@ const els = {
   decOutput: $('decOutput'),
   plainText: $('plainText'),
   plainLink: $('plainLink'),
+  toEncrypt: $('toEncrypt'),
+  toDecrypt: $('toDecrypt'),
   toast: $('toast'),
 };
 
@@ -321,19 +322,44 @@ async function onDecrypt(event) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 模式                                                                */
+/* 模式：#encrypt / #decrypt                                            */
 /* ------------------------------------------------------------------ */
 
-function applyMode(decryptMode) {
+/**
+ * 由地址栏 hash 决定当前模式。缺省、非法值都落到解密。
+ * @returns {'encrypt' | 'decrypt'}
+ */
+function modeFromHash() {
+  return location.hash === '#encrypt' ? 'encrypt' : 'decrypt';
+}
+
+/**
+ * @param {'encrypt' | 'decrypt'} mode
+ * @param {{ focus?: boolean }} [options]
+ */
+function applyMode(mode, { focus = true } = {}) {
+  const decryptMode = mode === 'decrypt';
+
   els.panelEnc.hidden = decryptMode;
   els.panelDec.hidden = !decryptMode;
-  els.switch.checked = decryptMode;
-  document.body.dataset.mode = decryptMode ? 'decrypt' : 'encrypt';
-  history.replaceState(null, '', decryptMode ? '#decrypt' : '#encrypt');
+  document.body.dataset.mode = mode;
+  document.title = decryptMode ? '妖精 ZWC · 解密' : '妖精 ZWC · 加密';
+
+  els.toEncrypt.toggleAttribute('aria-current', !decryptMode);
+  els.toDecrypt.toggleAttribute('aria-current', decryptMode);
+
+  if (!focus) return;
   if (window.matchMedia('(pointer: coarse)').matches) return;
   if (document.activeElement && document.activeElement !== document.body) return;
   (decryptMode ? els.decInput : els.encInput).focus({ preventScroll: true });
 }
+
+// 点导航只切 hash，不整页刷新
+function syncFromHash({ focus = true } = {}) {
+  applyMode(modeFromHash(), { focus });
+}
+
+window.addEventListener('hashchange', () => syncFromHash());
 
 /* ------------------------------------------------------------------ */
 /* 绑定                                                                */
@@ -341,7 +367,6 @@ function applyMode(decryptMode) {
 
 els.encForm.addEventListener('submit', onEncrypt);
 els.decForm.addEventListener('submit', onDecrypt);
-els.switch.addEventListener('change', () => applyMode(els.switch.checked));
 
 els.copyBtn.addEventListener('click', async () => {
   if (!state.cipher) return;
@@ -375,7 +400,6 @@ document.fonts?.ready.then(() => {
   if (!els.encOutput.hidden) paintCipher();
 });
 
-// 默认进入解密；只有明确写了 #encrypt 才落到加密
-const initialMode = location.hash !== '#encrypt';
-els.switch.checked = initialMode;
-applyMode(initialMode);
+// 首屏：按地址栏 hash 决定加密还是解密，缺省即解密
+if (!location.hash) history.replaceState(null, '', '#decrypt');
+syncFromHash();

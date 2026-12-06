@@ -30,19 +30,15 @@
     <div class="veil" aria-hidden="true"></div>
 
     <header class="topbar">
-      <a class="brand" href="/">
+      <a class="brand" href="#decrypt">
         <img class="brand__logo" src="/assets/icon-192.png" alt="" aria-hidden="true" />
         <span class="brand__name">妖精 ZWC</span>
       </a>
 
-      <label class="switch">
-        <input class="switch__input" type="checkbox" role="switch" id="modeSwitch" aria-label="切换加密或解密模式" />
-        <span class="switch__track">
-          <span class="switch__thumb" aria-hidden="true"></span>
-          <span class="switch__label switch__label--enc">加密</span>
-          <span class="switch__label switch__label--dec">解密</span>
-        </span>
-      </label>
+      <nav class="modes" aria-label="模式">
+        <a class="modes__link" id="toEncrypt" href="#encrypt">加密</a>
+        <a class="modes__link" id="toDecrypt" href="#decrypt">解密</a>
+      </nav>
     </header>
 
     <main class="stage">
@@ -55,8 +51,8 @@
             type="text"
             spellcheck="false"
             autocapitalize="off"
-            placeholder="视频链接 · AV 号 · BV 号"
-            aria-label="视频链接、AV 号或 BV 号"
+            placeholder="需要加密的文本"
+            aria-label="需要加密的文本"
           />
           <button class="btn btn--primary" id="encSubmit" type="submit">
             <span class="btn__text">确认</span>

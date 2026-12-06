@@ -1,0 +1,10 @@
+用 #encrypt / #decrypt 路由替代模式滑块
+
+- 移除右上角滑块，改为「加密 / 解密」文字导航
+  （仍可直接点，也支持直接访问 URL 切换）
+- 新增 hash 路由：/#encrypt 为加密，/ 与 /#decrypt 为解密（默认）
+  非法 hash 回落到解密；切换时同步 document.title 与导航选中态
+- 浏览器前进/后退、手改地址栏都会正确切换（监听 hashchange）
+- 加密页输入框提示改为「需要加密的文本」
+- README 补充两个页面的地址说明
+- 重新生成 dist/zwc-pages.zip
