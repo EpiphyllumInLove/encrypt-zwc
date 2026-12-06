@@ -3,7 +3,7 @@
  * © 花林妖精 · CC BY-SA 4.0
  */
 
-import { encryptText, decryptFromText, scanPayloads, ALPHABET } from './cipher.js';
+import { encryptText, decryptFromText, ALPHABET } from './cipher.js';
 import { resolveVideo, coverSrc, parseInput, extractLink } from './bilibili.js';
 
 const $ = (id) => document.getElementById(id);
@@ -226,12 +226,12 @@ async function onEncrypt(event) {
   notice(els.encNotice, '');
 
   if (!raw) {
-    notice(els.encNotice, '请输入要加密的文字，或视频链接 / BV / AV 号');
+    notice(els.encNotice, '请输入视频链接、AV 号或 BV 号');
     els.encInput.focus();
     return;
   }
 
-  // 纯文本：直接加密，不必联网
+  // 纯文本：直接加密，不联网（保留此路径便于自测，界面上不作提示）
   if (!looksLikeVideo(raw)) {
     applyOutputKind('text');
     showCipher(raw, '文本');
@@ -281,12 +281,12 @@ async function onDecrypt(event) {
   els.decOutput.hidden = true;
 
   if (!raw.trim()) {
-    notice(els.decNotice, '请粘贴带密文的文本，或填入视频链接');
+    notice(els.decNotice, '请输入视频链接、AV 号或 BV 号');
     els.decInput.focus();
     return;
   }
 
-  // 1. 文本里就藏着密文（简介、聊天记录、随手一段都行）
+  // 1. 直接粘了密文（便于测试，不对外提示）
   const local = decryptFromText(raw);
   if (local !== null) {
     showPlain(local);
@@ -295,7 +295,7 @@ async function onDecrypt(event) {
 
   // 2. 不是视频，文本里也没有可用密文
   if (!looksLikeVideo(raw)) {
-    notice(els.decNotice, scanPayloads(raw).length ? '密文已损坏' : '未找到密文');
+    notice(els.decNotice, '请输入视频链接、AV 号或 BV 号');
     return;
   }
 
@@ -310,7 +310,7 @@ async function onDecrypt(event) {
       showPlain(decoded, video.url);
       return;
     }
-    notice(els.decNotice, scanPayloads(video.desc).length ? '密文已损坏' : '这个视频的简介里没有密文');
+    notice(els.decNotice, '这个视频的简介里没有密文');
   } catch (error) {
     const message = humanize(error);
     notice(els.decNotice, /视频信息获取失败|网络异常/.test(message) ? '视频信息获取失败' : message);
@@ -349,6 +349,7 @@ els.copyBtn.addEventListener('click', async () => {
   toast(ok ? '已复制，粘贴到简介即可' : '复制失败，请手动选择');
 });
 
+// 直接粘贴密文时顺手解出来，省得再点确认
 els.decInput.addEventListener('paste', () => {
   requestAnimationFrame(() => {
     const raw = els.decInput.value;
