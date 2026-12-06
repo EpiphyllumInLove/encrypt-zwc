@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>妖精 ZWC</title>
+    <meta name="description" content="妖精 ZWC —— 零宽字符加密，把秘密藏进视频简介。" />
+    <meta name="theme-color" content="#fbe6ef" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="/assets/icon-192.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="妖精 ZWC" />
+    <meta property="og:description" content="零宽字符加密，把秘密藏进视频简介。" />
+    <meta property="og:image" content="/assets/icon-512.png" />
+    <link rel="preload" href="/assets/background.webp" as="image" />
+    <link rel="preload" href="/fonts/lolita-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/css/style.css" />
+  </head>
+  <body>
+    <img
+      class="backdrop"
+      src="/assets/background.webp"
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+      fetchpriority="high"
+    />
+    <div class="veil" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <a class="brand" href="/">
+        <img class="brand__logo" src="/assets/icon-192.png" alt="" aria-hidden="true" />
+        <span class="brand__name">妖精 ZWC</span>
+      </a>
+
+      <label class="switch">
+        <input class="switch__input" type="checkbox" role="switch" id="modeSwitch" aria-label="切换加密或解密模式" />
+        <span class="switch__track">
+          <span class="switch__thumb" aria-hidden="true"></span>
+          <span class="switch__label switch__label--enc">加密</span>
+          <span class="switch__label switch__label--dec">解密</span>
+        </span>
+      </label>
+    </header>
+
+    <main class="stage">
+      <!-- 加密 -->
+      <section class="panel" id="panelEnc" aria-label="加密">
+        <form class="entry" id="encForm" autocomplete="off" novalidate>
+          <input
+            class="entry__input"
+            id="encInput"
+            type="text"
+            spellcheck="false"
+            autocapitalize="off"
+            placeholder="视频链接 · BV 号 · AV 号"
+            aria-label="Bilibili 视频链接、BV 号或 AV 号"
+          />
+          <button class="btn btn--primary" id="encSubmit" type="submit">
+            <span class="btn__text">确认</span>
+            <span class="btn__spin" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <p class="notice" id="encNotice" role="status" aria-live="polite" hidden></p>
+
+        <div class="output" id="encOutput" hidden>
+          <figure class="cover" id="cover">
+            <img class="cover__img" id="coverImg" alt="" loading="lazy" decoding="async" />
+            <a class="cover__link" id="coverLink" target="_blank" rel="noopener noreferrer" aria-label="在 Bilibili 打开视频"></a>
+          </figure>
+
+          <h1 class="title" id="videoTitle"></h1>
+
+          <div class="cipher">
+            <div class="cipher__strip">
+              <canvas class="cipher__canvas" id="cipherCanvas" aria-hidden="true"></canvas>
+            </div>
+            <div class="cipher__bar">
+              <span class="cipher__meta" id="cipherMeta"></span>
+              <button class="btn btn--ghost cipher__copy" id="copyBtn" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
+                  <rect x="9" y="4.5" width="10" height="13" rx="2.4" />
+                  <path d="M6.6 8.6v9a2.8 2.8 0 0 0 2.8 2.8h7.2" />
+                </svg>
+                <span class="btn__text">复制</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="hint">整段粘贴进视频简介的任意位置</p>
+        </div>
+      </section>
+
+      <!-- 解密 -->
+      <section class="panel" id="panelDec" aria-label="解密" hidden>
+        <form class="entry entry--stack" id="decForm" autocomplete="off" novalidate>
+          <textarea
+            class="entry__area"
+            id="decInput"
+            spellcheck="false"
+            placeholder="粘贴视频简介，或填入视频链接 / BV 号 / AV 号"
+            aria-label="粘贴包含密文的视频简介，或输入视频链接"
+            rows="4"
+          ></textarea>
+          <button class="btn btn--primary btn--block" id="decSubmit" type="submit">
+            <span class="btn__text">确认</span>
+            <span class="btn__spin" aria-hidden="true"></span>
+          </button>
+        </form>
+
+        <p class="notice" id="decNotice" role="status" aria-live="polite" hidden></p>
+
+        <div class="output" id="decOutput" hidden>
+          <p class="plain" id="plainText"></p>
+          <a class="plain__link" id="plainLink" target="_blank" rel="noopener noreferrer" hidden></a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>© 花林妖精</span>
+      <span class="dot" aria-hidden="true">·</span>
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

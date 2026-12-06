@@ -1,0 +1,2 @@
+# Workers 部署时不要把 Pages 的 _worker.js 当静态资源上传
+_worker.js

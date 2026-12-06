@@ -1,0 +1,28 @@
+{
+  "name": "encrypt-zwc",
+  "version": "1.0.0",
+  "private": true,
+  "description": "妖精 ZWC —— 把秘密藏进 B 站视频简介的零宽字符加解密站",
+  "author": "花林妖精",
+  "license": "CC-BY-SA-4.0",
+  "homepage": "https://github.com/EpiphyllumInLove/encrypt-zwc",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EpiphyllumInLove/encrypt-zwc.git"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:pages": "wrangler pages dev web",
+    "deploy": "wrangler deploy",
+    "deploy:pages": "wrangler pages deploy web --project-name=zwc",
+    "pack": "node scripts/pack.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.42.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

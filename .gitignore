@@ -1,0 +1,21 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建 / 本地状态
+dist/*
+!dist/zwc-pages.zip
+.dryrun/
+.wrangler/
+.venv/
+
+# 本地预览与排查用的临时产物
+_shots/
+_*.mjs
+_*.py
+_wrangler*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
