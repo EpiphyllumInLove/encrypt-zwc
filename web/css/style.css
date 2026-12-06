@@ -469,6 +469,17 @@ body {
   color: var(--ink);
 }
 
+/* 文本模式下结果区只留密文 */
+.output[data-kind="text"] .cover,
+.output[data-kind="text"] .title {
+  display: none;
+}
+
+/* 文本模式：给密文区多一点上下留白 */
+.output[data-kind="text"] {
+  gap: 0.7rem;
+}
+
 /* ---------- 密文 ---------- */
 
 .cipher {

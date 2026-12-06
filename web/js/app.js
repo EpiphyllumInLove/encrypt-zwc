@@ -4,7 +4,7 @@
  */
 
 import { encryptText, decryptFromText, findPayloads, ALPHABET } from './cipher.js';
-import { resolveVideo, coverSrc } from './bilibili.js';
+import { resolveVideo, coverSrc, parseInput, extractLink } from './bilibili.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,6 +17,7 @@ const els = {
   encSubmit: $('encSubmit'),
   encNotice: $('encNotice'),
   encOutput: $('encOutput'),
+  cover: $('cover'),
   coverImg: $('coverImg'),
   coverLink: $('coverLink'),
   videoTitle: $('videoTitle'),
@@ -36,6 +37,7 @@ const els = {
 const state = {
   cipher: '',
   busy: false,
+  source: '',
 };
 
 const DOT_STYLES = [
@@ -44,6 +46,17 @@ const DOT_STYLES = [
   { color: '#b892e0', radius: 1.7 },
   { color: '#7fa8e0', radius: 1.5 },
 ];
+
+/**
+ * 加密页结果区：文本模式只留密文，视频模式连封面标题一起显示。
+ * @param {'text' | 'video'} kind
+ */
+function applyOutputKind(kind) {
+  els.encOutput.dataset.kind = kind;
+  const isVideo = kind === 'video';
+  els.cover.hidden = !isVideo;
+  els.videoTitle.hidden = !isVideo;
+}
 
 /* ------------------------------------------------------------------ */
 /* 反馈                                                                */
@@ -181,6 +194,28 @@ function renderVideo(video) {
     els.coverImg.src = '/assets/icon-512.png';
   };
   els.coverImg.src = coverSrc(video.cover, 1120) || '/assets/icon-512.png';
+  applyOutputKind('video');
+}
+
+/**
+ * 判断输入是否指向一个 B 站视频。
+ * @param {string} raw
+ */
+function looksLikeVideo(raw) {
+  return Boolean(parseInput(raw) || extractLink(raw));
+}
+
+/**
+ * 把明文写进结果区并上屏。
+ * @param {string} text
+ * @param {string} meta
+ */
+function showCipher(text, meta) {
+  state.cipher = encryptText(text);
+  state.source = text;
+  els.cipherMeta.textContent = `${meta} · ${text.length} 字 · ${state.cipher.length - 2} 字符`;
+  els.encOutput.hidden = false;
+  requestAnimationFrame(paintCipher);
 }
 
 async function onEncrypt(event) {
@@ -191,24 +226,28 @@ async function onEncrypt(event) {
   notice(els.encNotice, '');
 
   if (!raw) {
-    notice(els.encNotice, '请输入视频链接、BV 号或 AV 号');
+    notice(els.encNotice, '请输入要加密的文字，或视频链接 / BV / AV 号');
     els.encInput.focus();
     return;
   }
 
+  // 纯文本：直接加密，不必联网
+  if (!looksLikeVideo(raw)) {
+    applyOutputKind('text');
+    showCipher(raw, '文本');
+    return;
+  }
+
+  // 指向视频：取回简介信息，加密标题
   state.busy = true;
   setBusy(els.encSubmit, true);
   els.encOutput.hidden = true;
 
   try {
     const video = await resolveVideo(raw);
-    if (!video.title) throw new Error('视频信息获取失败');
-
+    if (!video.title) throw new Error('未找到这个视频');
     renderVideo(video);
-    state.cipher = encryptText(video.title);
-    els.cipherMeta.textContent = `${video.bvid || `av${video.aid}`} · ${state.cipher.length - 2} 字符`;
-    els.encOutput.hidden = false;
-    requestAnimationFrame(paintCipher);
+    showCipher(video.title, video.bvid || `av${video.aid}`);
   } catch (error) {
     notice(els.encNotice, humanize(error));
   } finally {
@@ -285,6 +324,7 @@ async function onDecrypt(event) {
 function applyMode(decryptMode) {
   els.panelEnc.hidden = decryptMode;
   els.panelDec.hidden = !decryptMode;
+  els.switch.checked = decryptMode;
   document.body.dataset.mode = decryptMode ? 'decrypt' : 'encrypt';
   history.replaceState(null, '', decryptMode ? '#decrypt' : '#encrypt');
   if (window.matchMedia('(pointer: coarse)').matches) return;
@@ -331,6 +371,7 @@ document.fonts?.ready.then(() => {
   if (!els.encOutput.hidden) paintCipher();
 });
 
-const initialMode = location.hash === '#decrypt';
+// 默认进入解密；只有明确写了 #encrypt 才落到加密
+const initialMode = location.hash !== '#encrypt';
 els.switch.checked = initialMode;
 applyMode(initialMode);

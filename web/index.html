@@ -47,7 +47,7 @@
 
     <main class="stage">
       <!-- 加密 -->
-      <section class="panel" id="panelEnc" aria-label="加密">
+      <section class="panel" id="panelEnc" aria-label="加密" hidden>
         <form class="entry" id="encForm" autocomplete="off" novalidate>
           <input
             class="entry__input"
@@ -55,8 +55,8 @@
             type="text"
             spellcheck="false"
             autocapitalize="off"
-            placeholder="视频链接 · BV 号 · AV 号"
-            aria-label="Bilibili 视频链接、BV 号或 AV 号"
+            placeholder="输入要加密的文字，或视频链接 / BV / AV 号"
+            aria-label="要加密的文字，或 Bilibili 视频链接、BV 号、AV 号"
           />
           <button class="btn btn--primary" id="encSubmit" type="submit">
             <span class="btn__text">确认</span>
@@ -95,7 +95,7 @@
       </section>
 
       <!-- 解密 -->
-      <section class="panel" id="panelDec" aria-label="解密" hidden>
+      <section class="panel" id="panelDec" aria-label="解密">
         <form class="entry entry--stack" id="decForm" autocomplete="off" novalidate>
           <textarea
             class="entry__area"
