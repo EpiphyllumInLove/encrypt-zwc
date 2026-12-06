@@ -3,7 +3,7 @@
  * © 花林妖精 · CC BY-SA 4.0
  */
 
-import { encryptText, decryptFromText, findPayloads, ALPHABET } from './cipher.js';
+import { encryptText, decryptFromText, scanPayloads, ALPHABET } from './cipher.js';
 import { resolveVideo, coverSrc, parseInput, extractLink } from './bilibili.js';
 
 const $ = (id) => document.getElementById(id);
@@ -281,36 +281,39 @@ async function onDecrypt(event) {
   els.decOutput.hidden = true;
 
   if (!raw.trim()) {
-    notice(els.decNotice, '请粘贴视频简介，或填入视频链接');
+    notice(els.decNotice, '请粘贴带密文的文本，或填入视频链接');
     els.decInput.focus();
     return;
   }
 
+  // 1. 文本里就藏着密文（简介、聊天记录、随手一段都行）
   const local = decryptFromText(raw);
   if (local !== null) {
     showPlain(local);
     return;
   }
 
+  // 2. 不是视频，文本里也没有可用密文
+  if (!looksLikeVideo(raw)) {
+    notice(els.decNotice, scanPayloads(raw).length ? '密文已损坏' : '未找到密文');
+    return;
+  }
+
+  // 3. 输入的是视频：拉回简介再找
   state.busy = true;
   setBusy(els.decSubmit, true);
 
   try {
     const video = await resolveVideo(raw);
-    const payloads = findPayloads(video.desc);
-    if (!payloads.length) {
-      notice(els.decNotice, '这个视频的简介里没有密文');
-      return;
-    }
     const decoded = decryptFromText(video.desc);
-    if (decoded === null) {
-      notice(els.decNotice, '密文已损坏');
+    if (decoded !== null) {
+      showPlain(decoded, video.url);
       return;
     }
-    showPlain(decoded, video.url);
+    notice(els.decNotice, scanPayloads(video.desc).length ? '密文已损坏' : '这个视频的简介里没有密文');
   } catch (error) {
     const message = humanize(error);
-    notice(els.decNotice, /视频信息获取失败|网络异常/.test(message) ? '未找到密文' : message);
+    notice(els.decNotice, /视频信息获取失败|网络异常/.test(message) ? '视频信息获取失败' : message);
   } finally {
     state.busy = false;
     setBusy(els.decSubmit, false);
@@ -349,7 +352,7 @@ els.copyBtn.addEventListener('click', async () => {
 els.decInput.addEventListener('paste', () => {
   requestAnimationFrame(() => {
     const raw = els.decInput.value;
-    if (!raw) return;
+    if (!raw || !raw.trim()) return;
     const decoded = decryptFromText(raw);
     if (decoded !== null) {
       notice(els.decNotice, '');

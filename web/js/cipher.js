@@ -122,33 +122,76 @@ export function decryptLoose(symbols) {
 }
 
 /**
+ * 找出文本中所有“连续零宽字符”片段，以及它两侧是否各有一个空格。
+ *
+ * 空格包围是标准形态，优先尝试；但很多编辑器会吃掉行首行尾的空格，
+ * 所以没有空格包围的片段也要收进来，靠帧校验（MAGIC + 长度 + CRC）兜底。
+ *
+ * @param {string} text
+ * @returns {Array<{ symbols: string, spaced: boolean }>}
+ */
+export function scanPayloads(text) {
+  if (typeof text !== 'string' || !text) return [];
+  const isSpace = (ch) => ch === ' ' || ch === '\u00a0' || ch === '\u3000';
+  const found = [];
+
+  for (let i = 0; i < text.length; i += 1) {
+    if (!ZW_SET.has(text[i])) continue;
+    let end = i;
+    while (end < text.length && ZW_SET.has(text[end])) end += 1;
+    const symbols = text.slice(i, end);
+    const spaced = i > 0 && isSpace(text[i - 1]) && end < text.length && isSpace(text[end]);
+    found.push({ symbols, spaced });
+    i = end - 1;
+  }
+
+  // 有空格包围的排前面，同组的长的排前面（更可能是完整帧）
+  return found.sort((a, b) => {
+    if (a.spaced !== b.spaced) return a.spaced ? -1 : 1;
+    return b.symbols.length - a.symbols.length;
+  });
+}
+
+/**
  * 查找“中间有且仅有零宽字符的两个空格”，返回其中的零宽串。
  * @param {string} text
  * @returns {string[]}
  */
 export function findPayloads(text) {
-  if (typeof text !== 'string' || !text) return [];
-  const isSpace = (ch) => ch === ' ' || ch === '\u00a0' || ch === '\u3000';
-  const found = [];
-  for (let i = 0; i < text.length; i += 1) {
-    if (!isSpace(text[i])) continue;
-    let end = i + 1;
-    while (end < text.length && ZW_SET.has(text[end])) end += 1;
-    if (end === i + 1) continue;
-    if (end < text.length && isSpace(text[end])) found.push(text.slice(i + 1, end));
-  }
-  return found;
+  return scanPayloads(text)
+    .filter((item) => item.spaced)
+    .map((item) => item.symbols);
 }
 
 /**
- * 从任意文本中提取并解密，返回第一个校验通过的结果。
+ * 从任意文本中提取并解密。
+ *
+ * 无论是完整的视频简介、随手粘贴的一句话，还是只剩一段孤立零宽字符的文本，
+ * 只要里面藏着帧且校验通过，就能还原。
+ *
  * @param {string} text
  * @returns {string | null}
  */
 export function decryptFromText(text) {
-  for (const candidate of findPayloads(text)) {
+  if (typeof text !== 'string' || !text) return null;
+
+  // 先看用户是不是直接粘了带空格的密文
+  const direct = text.trim();
+  if (direct && [...direct].every((ch) => ZW_SET.has(ch))) {
+    for (const candidate of [direct, text]) {
+      if (candidate.length % 4 === 0) {
+        try {
+          return decryptSymbols(candidate);
+        } catch {
+          /* 继续尝试下一形态 */
+        }
+      }
+    }
+  }
+
+  for (const { symbols } of scanPayloads(text)) {
     try {
-      return decryptLoose(candidate);
+      return decryptLoose(symbols);
     } catch {
       /* 尝试下一个候选串 */
     }

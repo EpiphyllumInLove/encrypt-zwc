@@ -53,9 +53,14 @@ for (const file of ['js/app.js', 'js/bilibili.js', 'js/cipher.js', '_worker.js']
 
 const sample = '【官方 MV】Never Gonna Give You Up - Rick Astley';
 const cipher = encryptText(sample);
+const bareCipher = cipher.slice(1, -1);
 ok('密文首尾各一个空格', cipher.startsWith(' ') && cipher.endsWith(' '));
-ok('密文只含零宽字符', /^[\u200B\u200C\u200D\u2060]+$/.test(cipher.slice(1, -1)));
+ok('密文只含零宽字符', /^[\u200B\u200C\u200D\u2060]+$/.test(bareCipher));
 ok('简介内可解出原文', decryptFromText(`简介开头 ${cipher} 简介结尾`) === sample);
+ok('空格被吃掉也能解出', decryptFromText(bareCipher) === sample);
+ok('夹在中文之间也能解出', decryptFromText(`前${bareCipher}后`) === sample);
+ok('多行文本中能定位密文', decryptFromText(`第一行\n${bareCipher}\n第三行`) === sample);
+ok('普通文本不会误判', decryptFromText('这是一段没有任何密文的普通介绍文字') === null);
 
 /* 4. Worker 接口 -------------------------------------------------------- */
 
