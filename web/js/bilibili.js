@@ -100,7 +100,19 @@ export function normalizeVideo(data) {
  * @returns {Promise<any>}
  */
 export async function fetchVideoFromApi(query) {
-  const response = await fetch(`/api/video?${query}`, { headers: { Accept: 'application/json' } });
+  let response;
+  try {
+    response = await fetch(`/api/video?${query}`, { headers: { Accept: 'application/json' } });
+  } catch {
+    throw new Error('网络异常，请稍后重试');
+  }
+
+  const type = response.headers.get('content-type') || '';
+  if (!type.includes('json')) {
+    // 拿到 HTML，说明静态资源在跑但接口没接上
+    throw new Error('接口未启用');
+  }
+
   let payload;
   try {
     payload = await response.json();

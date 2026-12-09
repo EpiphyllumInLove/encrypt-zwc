@@ -20,12 +20,20 @@ const BILI_HEADERS = {
   'User-Agent': UA,
   Referer: 'https://www.bilibili.com/',
   Accept: 'application/json, text/plain, */*',
-  'Accept-Language': 'zh-CN,zh;q=0.9',
+  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+};
+
+const HTML_HEADERS = {
+  'User-Agent': UA,
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
 };
 
 const VIEW_API = 'https://api.bilibili.com/x/web-interface/view';
+const WBI_API = 'https://api.bilibili.com/x/web-interface/wbi/view';
 const NAV_API = 'https://api.bilibili.com/x/web-interface/nav';
 const PAGE_API = 'https://www.bilibili.com/video';
+const HOME = 'https://www.bilibili.com/';
 
 const RE_BVID = /[Bb][Vv]1[0-9A-Za-z]{9}/;
 const RE_AVID = /[Aa][Vv]\s*(\d{1,12})/;
@@ -101,10 +109,54 @@ function bvidToAid(bvid) {
 /* ------------------------------------------------------------------ */
 
 /**
+ * 先在 B 站首页预热一份 cookie（buvid3 等）。
+ * 机房 IP 直接打接口经常被判风控，带上这套 cookie 明显更容易过。
+ * @returns {Promise<string>}
+ */
+let cookieState = { value: '', at: 0 };
+async function primeCookie(force = false) {
+  const fresh = Date.now() - cookieState.at < 8 * 60 * 1000;
+  if (!force && fresh && cookieState.value) return cookieState.value;
+
+  try {
+    const response = await fetch(HOME, { headers: HTML_HEADERS });
+    const list =
+      typeof response.headers.getSetCookie === 'function'
+        ? response.headers.getSetCookie()
+        : (response.headers.get('set-cookie') || '').split(/,(?=[^;]+=)/);
+    const jar = list
+      .map((item) => String(item).split(';')[0].trim())
+      .filter((item) => item.includes('='))
+      .join('; ');
+    cookieState = { value: jar, at: Date.now() };
+    return jar;
+  } catch {
+    cookieState = { value: cookieState.value, at: Date.now() };
+    return cookieState.value;
+  }
+}
+
+/**
+ * @param {string} url
+ * @param {{ accept?: string, cookie?: string }} [options]
+ */
+async function biliGet(url, options = {}) {
+  const cookie = options.cookie ?? (await primeCookie());
+  const headers = { ...BILI_HEADERS, ...(options.accept ? { Accept: options.accept } : {}) };
+  if (cookie) headers.Cookie = cookie;
+
+  const response = await fetch(url, {
+    headers,
+    cf: { cacheTtl: options.cacheTtl ?? 300 },
+  });
+  return response;
+}
+
+/**
  * @param {string} url
  */
 async function fetchJson(url) {
-  const response = await fetch(url, { headers: BILI_HEADERS, cf: { cacheTtl: 300 } });
+  const response = await biliGet(url);
   if (!response.ok) throw new Error(`UPSTREAM_${response.status}`);
   return response.json();
 }
@@ -146,7 +198,7 @@ async function fetchViewWbi(params) {
 
   const digest = await crypto.subtle.digest('MD5', new TextEncoder().encode(encoded + key));
   const wRid = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return unwrapView(await fetchJson(`${VIEW_API}?${encoded}&w_rid=${wRid}`));
+  return unwrapView(await fetchJson(`${WBI_API}?${encoded}&w_rid=${wRid}`));
 }
 
 /**
@@ -154,17 +206,16 @@ async function fetchViewWbi(params) {
  * @param {string} bvid
  */
 async function fetchViewFromPage(bvid) {
-  const response = await fetch(`${PAGE_API}/${bvid}/`, {
-    headers: {
-      'User-Agent': UA,
-      Accept: 'text/html,application/xhtml+xml',
-      'Accept-Language': 'zh-CN,zh;q=0.9',
-    },
-    cf: { cacheTtl: 300 },
-  });
+  const cookie = await primeCookie();
+  const headers = { ...HTML_HEADERS };
+  if (cookie) headers.Cookie = cookie;
+
+  const response = await fetch(`${PAGE_API}/${bvid}/`, { headers, cf: { cacheTtl: 300 } });
   if (!response.ok) throw new Error(`PAGE_${response.status}`);
   const html = await response.text();
-  const match = html.match(/window\.__INITIAL_STATE__=(\{.*?\});\(function\(\)/s);
+  const match =
+    html.match(/window\.__INITIAL_STATE__=(\{.*?\});\(function\(\)/s) ||
+    html.match(/window\.__INITIAL_STATE__=(\{.*?\});/s);
   if (!match) throw new Error('PAGE_NO_STATE');
   const state = JSON.parse(match[1].replace(/\bundefined\b/g, 'null'));
   const data = state?.videoData;
@@ -180,25 +231,28 @@ async function fetchViewFromPage(bvid) {
 }
 
 /**
+ * 依次尝试多条取数路径，收集每一步的失败原因便于排查。
  * @param {Record<string, string>} query
  */
 async function loadView(query) {
+  const params = new URLSearchParams(query).toString();
   const attempts = [
-    () => fetchJson(`${VIEW_API}?${new URLSearchParams(query)}`).then(unwrapView),
-    () => fetchViewWbi(query),
-    () => (query.bvid ? fetchViewFromPage(query.bvid) : Promise.reject(new Error('NO_BVID'))),
+    ['直接接口', () => fetchJson(`${VIEW_API}?${params}`).then(unwrapView)],
+    ['wbi 签名', () => fetchViewWbi(query)],
+    ['av 备用', () => (query.aid ? fetchJson(`${VIEW_API}?aid=${query.aid}`).then(unwrapView) : Promise.reject(new Error('SKIP')))],
+    ['视频页', () => (query.bvid ? fetchViewFromPage(query.bvid) : Promise.reject(new Error('SKIP')))],
   ];
 
-  let lastError;
-  for (const attempt of attempts) {
+  const errors = {};
+  for (const [name, attempt] of attempts) {
     try {
       const data = await attempt();
-      if (data?.bvid) return data;
+      if (data?.bvid) return { data, errors };
     } catch (error) {
-      lastError = error;
+      errors[name] = String(error?.message ?? error);
     }
   }
-  throw lastError ?? new Error('NOT_FOUND');
+  throw Object.assign(new Error(`NOT_FOUND ${JSON.stringify(errors)}`), { details: errors });
 }
 
 /**
@@ -292,13 +346,65 @@ async function handleVideo(url) {
   }
 
   try {
-    const data = await loadView(query);
+    const { data } = await loadView(query);
     return json({ ok: true, data: shapeVideo({ ...data, bvid: data.bvid ?? query.bvid }) }, 200, {
       'Cache-Control': 'public, max-age=300',
     });
-  } catch {
-    return fail('视频信息获取失败', 502);
+  } catch (error) {
+    return json(
+      {
+        ok: false,
+        message: '视频信息获取失败',
+        detail: error?.details ?? String(error?.message ?? error),
+      },
+      502
+    );
   }
+}
+
+/**
+ * 自检：报告运行环境与 B 站可达性，方便部署后排查。
+ */
+async function handleHealth() {
+  const steps = {};
+
+  try {
+    const started = Date.now();
+    const home = await fetch(HOME, { headers: HTML_HEADERS });
+    steps.home = { status: home.status, ms: Date.now() - started };
+    await home.body?.cancel?.();
+  } catch (error) {
+    steps.home = { error: String(error?.message ?? error) };
+  }
+
+  for (const [name, url] of [
+    ['view', `${VIEW_API}?bvid=BV1GJ411x7h7`],
+    ['page', `${PAGE_API}/BV1GJ411x7h7/`],
+  ]) {
+    try {
+      const started = Date.now();
+      const response = await biliGet(url, { accept: name === 'page' ? HTML_HEADERS.Accept : undefined });
+      const text = await response.text();
+      let code;
+      if (name !== 'page') {
+        try {
+          code = JSON.parse(text).code;
+        } catch {
+          code = 'unparsable';
+        }
+      }
+      steps[name] = {
+        status: response.status,
+        code,
+        ms: Date.now() - started,
+        snippet: text.slice(0, 80).replace(/\s+/g, ' '),
+      };
+    } catch (error) {
+      steps[name] = { error: String(error?.message ?? error) };
+    }
+  }
+
+  return json({ ok: true, cookie: Boolean(cookieState.value), steps });
 }
 
 /**
@@ -345,6 +451,13 @@ export default {
     if (url.pathname === '/api/cover') {
       if (request.method !== 'GET') return fail('方法不允许', 405);
       return handleCover(url);
+    }
+
+    if (url.pathname === '/api/health') return handleHealth();
+
+    // 没匹配到接口，但带 /api/ 前缀：说明 Worker 没接管到这条路由
+    if (url.pathname.startsWith('/api/')) {
+      return json({ ok: false, message: '接口未启用' }, 404);
     }
 
     if (env?.ASSETS) return env.ASSETS.fetch(request);
