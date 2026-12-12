@@ -8,6 +8,7 @@ import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../web/_worker.js';
 import { encryptText, decryptFromText } from '../web/js/cipher.js';
+import { isVideoRef } from '../web/js/bilibili.js';
 
 const ROOT = fileURLToPath(new URL('../web/', import.meta.url));
 let failures = 0;
@@ -61,6 +62,18 @@ ok('空格被吃掉也能解出', decryptFromText(bareCipher) === sample);
 ok('夹在中文之间也能解出', decryptFromText(`前${bareCipher}后`) === sample);
 ok('多行文本中能定位密文', decryptFromText(`第一行\n${bareCipher}\n第三行`) === sample);
 ok('普通文本不会误判', decryptFromText('这是一段没有任何密文的普通介绍文字') === null);
+
+// 含网址的文本也必须按文本加密，而不是被当成视频去取数
+const urlText = '帮我看看 https://example.com/abc 这个';
+ok('含网址的文本仍可加密并还原', decryptFromText(encryptText(urlText)) === urlText);
+ok('含网址的文本被判为文本', isVideoRef(urlText) === false);
+ok('纯网址被判为文本', isVideoRef('https://example.com/abc') === false);
+ok('夹带文字的 B 站链接判为文本', isVideoRef('看这个 https://www.bilibili.com/video/BV1GJ411x7h7') === false);
+ok('纯数字判为文本', isVideoRef('12345') === false);
+ok('BV 号判为视频', isVideoRef('Bv1GJ411x7h7') === true);
+ok('AV 号判为视频', isVideoRef('aV170001') === true);
+ok('手写 bilibili 链接判为视频', isVideoRef('https://www.bilibili.com/video/BV1GJ411x7h7') === true);
+ok('b23 短链判为视频', isVideoRef('https://b23.tv/BV1GJ411x7h7') === true);
 
 /* 4. Worker 接口 -------------------------------------------------------- */
 

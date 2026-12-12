@@ -68,6 +68,37 @@ export function extractLink(raw) {
   return match[0].replace(/[，。！？、）)】"'<>]+$/, '');
 }
 
+const RE_PURE_BVID = /^[Bb][Vv]1[0-9A-Za-z]{9}$/;
+const RE_PURE_AVID = /^[Aa][Vv]\s*\d{1,12}$/;
+const BILI_HOST = /(^|\.)(bilibili\.com|b23\.tv|bili2233\.cn|bili22\.cn|bili33\.cn)$/i;
+
+/**
+ * 整段输入是否“就是一个 B 站视频标识”。
+ *
+ * 强调“整段”：文本里只要还夹着别的内容，就按普通文本处理。
+ * 否则“帮我看看 https://example.com”这类内容会被误当成视频去取数。
+ *
+ * 纯数字不视为 AV 号——加密页是用来加密文本的，
+ * 想按 AV 号取数请写 `av123456`，避免“加密 12345”变成查视频。
+ *
+ * @param {string} raw
+ * @returns {boolean}
+ */
+export function isVideoRef(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return false;
+  if (RE_PURE_BVID.test(text) || RE_PURE_AVID.test(text)) return true;
+
+  const link = extractLink(text);
+  if (!link || link !== text) return false;
+
+  try {
+    return BILI_HOST.test(new URL(link).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param {string} value
  * @returns {boolean}

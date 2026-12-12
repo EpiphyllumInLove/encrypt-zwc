@@ -4,7 +4,7 @@
  */
 
 import { encryptText, decryptFromText, ALPHABET } from './cipher.js';
-import { resolveVideo, coverSrc, parseInput, extractLink } from './bilibili.js';
+import { resolveVideo, coverSrc, isVideoRef } from './bilibili.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -199,14 +199,6 @@ function renderVideo(video) {
 }
 
 /**
- * 判断输入是否指向一个 B 站视频。
- * @param {string} raw
- */
-function looksLikeVideo(raw) {
-  return Boolean(parseInput(raw) || extractLink(raw));
-}
-
-/**
  * 把明文写进结果区并上屏。
  * @param {string} text
  * @param {string} meta
@@ -233,7 +225,7 @@ async function onEncrypt(event) {
   }
 
   // 纯文本：直接加密，不联网（保留此路径便于自测，界面上不作提示）
-  if (!looksLikeVideo(raw)) {
+  if (!isVideoRef(raw)) {
     applyOutputKind('text');
     showCipher(raw, '文本');
     return;
@@ -295,7 +287,7 @@ async function onDecrypt(event) {
   }
 
   // 2. 不是视频，文本里也没有可用密文
-  if (!looksLikeVideo(raw)) {
+  if (!isVideoRef(raw)) {
     notice(els.decNotice, '请输入视频链接、AV 号或 BV 号');
     return;
   }
