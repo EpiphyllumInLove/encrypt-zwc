@@ -172,29 +172,140 @@ export async function fetchVideoFromPage(bvid) {
   return normalizeVideo(data);
 }
 
+/* ------------------------------------------------------------------ */
+/* 浏览器直连（JSONP）                                                  */
+/* ------------------------------------------------------------------ */
+
+let jsonpSeq = 0;
+const JSONP_TIMEOUT = 12000;
+
+/**
+ * 用 <script> 拉 B 站 view 接口的 JSONP 版本。
+ *
+ * 关键点：api.bilibili.com 对 Cloudflare Workers 的机房 IP 整段封禁，
+ * 但借用户自己浏览器的网络去请求就正常；<script> 不触发 CORS，
+ * 也天然带住宅 IP，是这里最稳的一条路。
+ *
+ * @param {{ bvid?: string, aid?: string | number }} ref
+ * @returns {Promise<any>}
+ */
+export function fetchVideoByJsonp(ref) {
+  return new Promise((resolve, reject) => {
+    if (typeof document === 'undefined') {
+      reject(new Error('NO_DOM'));
+      return;
+    }
+
+    jsonpSeq += 1;
+    const callback = `__zwc_jsonp_${Date.now()}_${jsonpSeq}`;
+    const script = document.createElement('script');
+    let settled = false;
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      delete window[callback];
+      script.remove();
+    };
+
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn(value);
+    };
+
+    const timer = setTimeout(() => finish(reject, new Error('JSONP_TIMEOUT')), JSONP_TIMEOUT);
+
+    window[callback] = (payload) => {
+      if (!payload || payload.code !== 0 || !payload.data) {
+        finish(reject, new Error(`API_${payload?.code ?? 'UNKNOWN'}`));
+        return;
+      }
+      finish(resolve, payload.data);
+    };
+
+    const params = new URLSearchParams({ jsonp: 'jsonp', callback });
+    if (ref.bvid) params.set('bvid', ref.bvid);
+    else if (ref.aid) params.set('aid', String(ref.aid));
+    else {
+      finish(reject, new Error('BAD_REF'));
+      return;
+    }
+
+    script.src = `https://api.bilibili.com/x/web-interface/view?${params.toString()}`;
+    script.async = true;
+    script.onerror = () => finish(reject, new Error('JSONP_ERROR'));
+    document.head.appendChild(script);
+  });
+}
+
+/**
+ * 短链（b23.tv 等）交给服务端换出视频标识。
+ * Worker 只访问短链域名，不碰 bilibili.com，避开机房 IP 封禁。
+ * @param {string} link
+ * @returns {Promise<{ bvid?: string, aid?: string }>}
+ */
+export async function fetchShortToken(link) {
+  let response;
+  try {
+    response = await fetch(`/api/short?url=${encodeURIComponent(link)}`, {
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    throw new Error('网络异常，请稍后重试');
+  }
+
+  const type = response.headers.get('content-type') || '';
+  if (!type.includes('json')) throw new Error('接口未启用');
+
+  const payload = await response.json();
+  if (!payload?.ok || !payload.data) throw new Error(payload?.message || '短链解析失败');
+  return payload.data;
+}
+
 /**
  * 完整解析流程：任意输入 → 视频信息。
+ *
+ * 顺序：优先浏览器直连（JSONP，住宅 IP 不会被封）；
+ * 不行再退到本站 /api/video（本地开发、非 Cloudflare 环境可用）。
+ *
  * @param {string} raw
  * @returns {Promise<{ bvid: string, aid: number, title: string, desc: string, cover: string, owner: string, url: string }>}
  */
 export async function resolveVideo(raw) {
   const parsed = parseInput(raw);
-  let query;
+  const link = extractLink(raw);
 
+  if (!parsed && !link) throw new Error('请输入视频链接、AV 号或 BV 号');
+
+  // 1. 输入里直接能认出 BV / AV 号（含完整 bilibili 链接）
   if (parsed) {
-    query = parsed.kind === 'aid' ? `aid=${parsed.value}` : `bvid=${parsed.value}`;
-  } else {
-    const link = extractLink(raw);
-    if (!link) throw new Error('请输入视频链接、BV 号或 AV 号');
-    query = `url=${encodeURIComponent(link)}`;
+    const ref = parsed.kind === 'aid' ? { aid: parsed.value } : { bvid: parsed.value };
+    try {
+      return normalizeVideo(await fetchVideoByJsonp(ref));
+    } catch {
+      /* 落到服务端 */
+    }
+    const query = parsed.kind === 'aid' ? `aid=${parsed.value}` : `bvid=${parsed.value}`;
+    try {
+      return normalizeVideo(await fetchVideoFromApi(query));
+    } catch (error) {
+      if (parsed.kind === 'bvid') return fetchVideoFromPage(parsed.value).catch(() => {
+        throw error;
+      });
+      throw error;
+    }
   }
 
+  // 2. 短链：先换出标识，再用浏览器直连取数
   try {
-    return normalizeVideo(await fetchVideoFromApi(query));
-  } catch (error) {
-    if (parsed?.kind !== 'bvid') throw error;
-    return fetchVideoFromPage(parsed.value);
+    const token = await fetchShortToken(link);
+    return normalizeVideo(await fetchVideoByJsonp(token));
+  } catch {
+    /* 落到服务端整条链路 */
   }
+
+  return normalizeVideo(await fetchVideoFromApi(`url=${encodeURIComponent(link)}`));
 }
 
 /**
@@ -209,11 +320,20 @@ export function coverUrl(cover, width = 960) {
 }
 
 /**
- * 走本站代理取封面：B 站图床会按 Referer 拦截站外直连。
+ * 封面直连地址。配合 referrerpolicy="no-referrer"，图床不会拦。
  * @param {string} cover
  * @param {number} width
  */
 export function coverSrc(cover, width = 960) {
+  return coverUrl(cover, width);
+}
+
+/**
+ * 直连失败时的本站代理地址。
+ * @param {string} cover
+ * @param {number} width
+ */
+export function coverProxySrc(cover, width = 960) {
   const target = coverUrl(cover, width);
   if (!target) return '';
   return `/api/cover?u=${encodeURIComponent(target)}`;

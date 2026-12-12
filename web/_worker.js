@@ -255,30 +255,34 @@ async function loadView(query) {
   throw Object.assign(new Error(`NOT_FOUND ${JSON.stringify(errors)}`), { details: errors });
 }
 
+const SHORT_HOST = /(^|\.)(b23\.tv|bili2233\.cn|bili22\.cn|bili33\.cn)$/i;
+const BILI_HOST = /(^|\.)(bilibili\.com|b23\.tv|bili2233\.cn|bili22\.cn|bili33\.cn)$/i;
+
 /**
- * 短链 / 分享链接 → BV 号或 AV 号。
+ * 短链 → 视频标识。
+ *
+ * 只解析短链域名自身的跳转（redirect: 'manual'），
+ * 一旦 Location 里出现 BV/AV 就立刻返回，绝不去访问 bilibili.com——
+ * 那一步在 Cloudflare Workers 上会被机房 IP 封禁。
+ *
  * @param {string} link
  */
-async function resolveLink(link) {
+async function resolveShortLink(link) {
   let url;
   try {
     url = new URL(link);
   } catch {
     throw new Error('BAD_URL');
   }
-  if (!/(^|\.)(bilibili\.com|b23\.tv)$/i.test(url.hostname)) throw new Error('BAD_URL');
+  if (!BILI_HOST.test(url.hostname)) throw new Error('BAD_URL');
 
   let current = url.toString();
-  for (let hop = 0; hop < 4; hop += 1) {
+  for (let hop = 0; hop < 5; hop += 1) {
     const direct = current.match(RE_BVID) || current.match(RE_AVID);
     if (direct) return direct[0];
 
     const response = await fetch(current, {
-      headers: {
-        'User-Agent': UA,
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-      },
+      headers: HTML_HEADERS,
       redirect: 'manual',
     });
 
@@ -289,6 +293,7 @@ async function resolveLink(link) {
       continue;
     }
 
+    // 短链服务偶尔会直接把目标地址写在响应体里
     const body = await response.text();
     const hit = body.match(RE_BVID) || body.match(RE_AVID);
     if (hit) return hit[0];
@@ -328,6 +333,35 @@ function shapeVideo(data) {
 }
 
 /**
+ * 短链换标识：前端拿去做 JSONP 直连用。
+ *
+ * 这一步只访问短链域名，不访问 bilibili.com，
+ * 因此在 Cloudflare Workers 上也能用。
+ *
+ * @param {URL} url
+ */
+async function handleShort(url) {
+  const link = url.searchParams.get('url');
+  if (!link) return fail('缺少参数', 400);
+
+  let parsed;
+  try {
+    parsed = new URL(link);
+  } catch {
+    return fail('链接无效', 400);
+  }
+  if (!SHORT_HOST.test(parsed.hostname)) return fail('链接无效', 400);
+
+  try {
+    const token = viewQuery(await resolveShortLink(link));
+    return json({ ok: true, data: token }, 200, { 'Cache-Control': 'public, max-age=600' });
+  } catch (error) {
+    // 统一 200 + ok:false：Cloudflare 会用自己的错误页替换 5xx，反而看不到原因
+    return json({ ok: false, message: '短链解析失败', detail: String(error?.message ?? error) });
+  }
+}
+
+/**
  * @param {URL} url
  */
 async function handleVideo(url) {
@@ -339,7 +373,7 @@ async function handleVideo(url) {
   try {
     if (bvid) query = viewQuery(bvid);
     else if (aid) query = viewQuery(`av${aid.replace(/\D/g, '')}`);
-    else if (link) query = viewQuery(await resolveLink(link));
+    else if (link) query = viewQuery(await resolveShortLink(link));
     else return fail('缺少参数', 400);
   } catch (error) {
     return fail(error.message === 'BAD_URL' ? '链接无效' : '视频标识无效', 400);
@@ -351,14 +385,12 @@ async function handleVideo(url) {
       'Cache-Control': 'public, max-age=300',
     });
   } catch (error) {
-    return json(
-      {
-        ok: false,
-        message: '视频信息获取失败',
-        detail: error?.details ?? String(error?.message ?? error),
-      },
-      502
-    );
+    // 用 200 承载失败：Gateway 会把 5xx 换成一整页错误页，客户端反而拿不到原因
+    return json({
+      ok: false,
+      message: '视频信息获取失败',
+      detail: error?.details ?? String(error?.message ?? error),
+    });
   }
 }
 
@@ -442,6 +474,11 @@ export default {
    */
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === '/api/short') {
+      if (request.method !== 'GET') return fail('方法不允许', 405);
+      return handleShort(url);
+    }
 
     if (url.pathname === '/api/video') {
       if (request.method !== 'GET') return fail('方法不允许', 405);

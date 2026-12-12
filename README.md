@@ -120,10 +120,23 @@ Pages：项目 → **Custom domains** → **Set up a custom domain**。
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /api/video?bvid=BV1GJ411x7h7` | 取视频信息 |
+| `GET /api/video?bvid=BV1GJ411x7h7` | 取视频信息（服务端链路，备用） |
 | `GET /api/video?aid=80433022` | 同上，用 AV 号 |
 | `GET /api/video?url=<bilibili / b23 链接>` | 同上，自动跟随短链 |
-| `GET /api/cover?u=<i0.hdslb.com 图片地址>` | 补 `Referer` 后回源封面（B 站图床会拦站外直连） |
+| `GET /api/short?url=<b23 短链>` | 只把短链换成 `{ bvid }` / `{ aid }`，不访问 bilibili.com |
+| `GET /api/cover?u=<i0.hdslb.com 图片地址>` | 补 `Referer` 后回源封面（直连失败时的兜底） |
+| `GET /api/health` | 自检：首页 / 接口 / 视频页的可达性 |
+
+## 取数为什么走浏览器
+
+`api.bilibili.com` 对 **Cloudflare Workers 的机房 IP 是整段封禁的**（返回 `-412`，换 UA、Referer、换接口都无效）。所以默认取数不在 Worker 里做，而是：
+
+1. 页面用 `<script>` 发 **JSONP** 请求 `api.bilibili.com/x/web-interface/view?jsonp=jsonp&callback=…`，走的是**访客自己浏览器的 IP**，不受机房封禁影响，`<script>` 也不触发 CORS；
+2. 短链（`b23.tv`）交给 Worker 的 `/api/short` 只解析跳转、取出 BV 号——这一步不碰 `bilibili.com`，机房可访问；
+3. 封面直接 `<img referrerpolicy="no-referrer">` 指向图床（`i*.hdslb.com` 只拦外站 Referer，不拦无 Referer），失败再退到 `/api/cover` 代理；
+4. 以上都失败时才退到 `/api/video`（本地开发或部署在非 Cloudflare 环境时可用）。
+
+> Worker 的业务失败统一返回 `200 + { ok: false }`。Cloudflare 会用自己的错误页替换 5xx，导致前端拿不到失败原因。
 
 返回结构：
 
@@ -131,7 +144,7 @@ Pages：项目 → **Custom domains** → **Set up a custom domain**。
 { "ok": true, "data": { "bvid": "BV1GJ411x7h7", "aid": 80433022, "title": "…", "desc": "…", "pic": "https://…", "owner": "…" } }
 ```
 
-失败时 `{ "ok": false, "message": "…" }`，并带对应的 HTTP 状态码。`/api/cover` 只允许 `*.hdslb.com` / `*.bilibili.com` / `*.bilivideo.com` 之类的域名，避免被当成开放代理。
+失败时 `{ "ok": false, "message": "…", "detail": "…" }`。`/api/cover` 只允许 `*.hdslb.com` / `*.bilibili.com` / `*.bilivideo.com` 之类的域名，避免被当成开放代理。
 
 ## 素材与授权
 

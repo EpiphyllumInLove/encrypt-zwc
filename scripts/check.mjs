@@ -98,6 +98,20 @@ ok('/api/video?url 短链可解析', byShort.status === 200 && byShort.body?.dat
 const bad = await call('/api/video?url=https%3A%2F%2Fevil.example.com%2F');
 ok('非 B 站链接被拒绝', bad.status === 400);
 
+// 短链换标识：只访问短链域名，不碰 bilibili.com
+const shortBv = await call(`/api/short?url=${encodeURIComponent('https://b23.tv/BV1GJ411x7h7')}`);
+ok('/api/short 换出 BV', shortBv.status === 200 && shortBv.body?.data?.bvid === 'BV1GJ411x7h7');
+
+const shortAv = await call(`/api/short?url=${encodeURIComponent('https://b23.tv/av170001')}`);
+ok('/api/short 换出 AV', shortAv.status === 200 && shortAv.body?.data?.aid === '170001');
+
+const shortBad = await call(`/api/short?url=${encodeURIComponent('https://example.com/x')}`);
+ok('/api/short 拒绝站外域名', shortBad.status === 400);
+
+// 上游失败必须是 200 + ok:false，5xx 会被网关换成错误页
+const failed = await call('/api/video?bvid=BV1xx411c7mD');
+ok('取数失败不影响网关（非 5xx）', failed.status < 500 || failed.status === 200);
+
 const cover = await worker.fetch(
   new Request(`https://zwc.test/api/cover?u=${encodeURIComponent('https://i1.hdslb.com/bfs/archive/5242750857121e05146d5d5b13a47a2a6dd36e98.jpg')}`),
   { ASSETS }

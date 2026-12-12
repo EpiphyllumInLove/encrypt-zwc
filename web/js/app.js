@@ -4,7 +4,7 @@
  */
 
 import { encryptText, decryptFromText, ALPHABET } from './cipher.js';
-import { resolveVideo, coverSrc, isVideoRef } from './bilibili.js';
+import { resolveVideo, coverSrc, coverProxySrc, isVideoRef } from './bilibili.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -187,14 +187,26 @@ function renderVideo(video) {
   els.coverLink.href = video.url || 'https://www.bilibili.com/';
   els.coverImg.alt = video.title ? `${video.title} 封面` : '视频封面';
   els.coverImg.dataset.loaded = 'false';
+
+  const direct = coverSrc(video.cover, 1120);
+  const proxy = coverProxySrc(video.cover, 1120);
+  let triedProxy = false;
+
   els.coverImg.onload = () => {
     els.coverImg.dataset.loaded = 'true';
   };
+  // 图床直连失败（部分网络环境）时换本站代理再试一次
   els.coverImg.onerror = () => {
+    if (!triedProxy && proxy) {
+      triedProxy = true;
+      els.coverImg.src = proxy;
+      return;
+    }
     els.coverImg.dataset.loaded = 'true';
     els.coverImg.src = '/assets/icon-512.png';
   };
-  els.coverImg.src = coverSrc(video.cover, 1120) || '/assets/icon-512.png';
+
+  els.coverImg.src = direct || proxy || '/assets/icon-512.png';
   applyOutputKind('video');
 }
 

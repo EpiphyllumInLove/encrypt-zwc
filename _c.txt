@@ -1,0 +1,18 @@
+换用浏览器 JSONP 取数，绕开 Cloudflare 机房 IP 封禁
+
+线上排查结果：
+- api.bilibili.com 对 Cloudflare Workers 的机房 IP 整段封禁（-412），
+  换 UA / Referer / 接口均无效；而 i*.hdslb.com 图床从 Worker 可正常访问
+- Worker 返回的 5xx 会被 Cloudflare 替换成自己的错误页，前端拿不到原因
+
+改动：
+- 新增 fetchVideoByJsonp：用 <script> 请求 view 接口的 JSONP 版本，
+  走访客自己的浏览器 IP，不受机房封禁影响，也不触发 CORS
+- 新增 /api/short：Worker 只解析 b23.tv 跳转取 BV/AV，不碰 bilibili.com
+- resolveVideo 顺序改为 浏览器直连 → /api/short + 直连 → /api/video 兜底
+- 封面改为 <img referrerpolicy="no-referrer"> 直连图床，
+  失败再退 /api/cover 代理
+- Worker 业务失败改回 200 + { ok:false, detail }，避免被网关错误页吞掉
+- scripts/check.mjs 补充 /api/short 与网关状态码断言
+- README 说明取数架构与原因
+- 重新生成 dist/zwc-pages.zip
