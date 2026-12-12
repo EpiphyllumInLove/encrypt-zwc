@@ -71,12 +71,18 @@ export function extractLink(raw) {
 const RE_PURE_BVID = /^[Bb][Vv]1[0-9A-Za-z]{9}$/;
 const RE_PURE_AVID = /^[Aa][Vv]\s*\d{1,12}$/;
 const BILI_HOST = /(^|\.)(bilibili\.com|b23\.tv|bili2233\.cn|bili22\.cn|bili33\.cn)$/i;
+const SHORT_HOST = /(^|\.)(b23\.tv|bili2233\.cn|bili22\.cn|bili33\.cn)$/i;
 
 /**
  * 整段输入是否“就是一个 B 站视频标识”。
  *
  * 强调“整段”：文本里只要还夹着别的内容，就按普通文本处理。
  * 否则“帮我看看 https://example.com”这类内容会被误当成视频去取数。
+ *
+ * 链接还必须是真正的视频链接：
+ * - 短链域名（b23.tv 等）路径是不透明码，直接认
+ * - 其余 bilibili.com 链接必须能看出 BV / av 号，
+ *   像 `https://www.bilibili.com` 这种首页链接仍按文本加密
  *
  * 纯数字不视为 AV 号——加密页是用来加密文本的，
  * 想按 AV 号取数请写 `av123456`，避免“加密 12345”变成查视频。
@@ -92,11 +98,16 @@ export function isVideoRef(raw) {
   const link = extractLink(text);
   if (!link || link !== text) return false;
 
+  let host;
   try {
-    return BILI_HOST.test(new URL(link).hostname);
+    host = new URL(link).hostname;
   } catch {
     return false;
   }
+
+  if (SHORT_HOST.test(host)) return true;
+  if (!BILI_HOST.test(host)) return false;
+  return RE_BVID.test(link) || RE_AVID.test(link);
 }
 
 /**
@@ -104,7 +115,11 @@ export function isVideoRef(raw) {
  * @returns {boolean}
  */
 export function isShortLink(value) {
-  return RE_B23.test(value);
+  try {
+    return SHORT_HOST.test(new URL(String(value).trim()).hostname);
+  } catch {
+    return RE_B23.test(String(value ?? ''));
+  }
 }
 
 /**
@@ -298,11 +313,13 @@ export async function resolveVideo(raw) {
   }
 
   // 2. 短链：先换出标识，再用浏览器直连取数
-  try {
-    const token = await fetchShortToken(link);
-    return normalizeVideo(await fetchVideoByJsonp(token));
-  } catch {
-    /* 落到服务端整条链路 */
+  if (isShortLink(link)) {
+    try {
+      const token = await fetchShortToken(link);
+      return normalizeVideo(await fetchVideoByJsonp(token));
+    } catch {
+      /* 落到服务端整条链路 */
+    }
   }
 
   return normalizeVideo(await fetchVideoFromApi(`url=${encodeURIComponent(link)}`));

@@ -33,7 +33,9 @@ const css = await readFile(join(ROOT, 'css/style.css'), 'utf8');
 for (const match of css.matchAll(/url\("(\/[^")]+)"\)/g)) refs.add(match[1]);
 
 for (const ref of [...refs].sort()) {
-  const path = join(ROOT, ref.replace(/^\//, ''));
+  // 去掉 ?v=__BUILD__ 之类的查询串，只校验真实文件
+  const clean = ref.split('?')[0];
+  const path = join(ROOT, clean.replace(/^\//, ''));
   let exists = true;
   try {
     await access(path);
@@ -74,6 +76,9 @@ ok('BV 号判为视频', isVideoRef('Bv1GJ411x7h7') === true);
 ok('AV 号判为视频', isVideoRef('aV170001') === true);
 ok('手写 bilibili 链接判为视频', isVideoRef('https://www.bilibili.com/video/BV1GJ411x7h7') === true);
 ok('b23 短链判为视频', isVideoRef('https://b23.tv/BV1GJ411x7h7') === true);
+ok('不透明 b23 短码判为视频', isVideoRef('https://b23.tv/abcdefgh') === true);
+ok('B 站首页链接判为文本', isVideoRef('https://www.bilibili.com') === false);
+ok('B 站搜索页判为文本', isVideoRef('https://search.bilibili.com/all?keyword=%E5%A6%96%E7%B2%BE') === false);
 
 /* 4. Worker 接口 -------------------------------------------------------- */
 

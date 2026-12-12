@@ -109,12 +109,51 @@ function buildZip(files) {
 
 /* ---------- 主流程 ---------- */
 
+/**
+ * 生成构建号：时间戳，既做缓存击穿也做线上版本核对。
+ * 例如 20261212T2216
+ */
+function buildStamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+    `T${pad(date.getHours())}${pad(date.getMinutes())}`
+  );
+}
+
+const BUILD = buildStamp();
+
+/**
+ * 给需要重新加载的文件打上版本号：
+ * - index.html：meta + css/js 的 ?v=
+ * - js/app.js：静态 import 也要带 ?v=，否则模块缓存会拖住更新
+ * - _worker.js：/api/health 里回显 build
+ * @param {string} name
+ * @param {Buffer} data
+ * @returns {Buffer}
+ */
+function stamp(name, data) {
+  const text = data.toString('utf8');
+  let next = text;
+
+  if (name === 'index.html') {
+    next = next.replaceAll('__BUILD__', BUILD);
+  } else if (name === 'js/app.js') {
+    next = next.replace(/(from\s+['"])(\.\/[^'"]+\.js)(['"])/g, `$1$2?v=${BUILD}$3`);
+    next = next.replaceAll('__BUILD__', BUILD);
+  } else if (name === '_worker.js') {
+    next = next.replaceAll('__BUILD__', BUILD);
+  }
+
+  return next === text ? data : Buffer.from(next, 'utf8');
+}
+
 const absolute = await walk(SRC);
 const files = [];
 for (const file of absolute) {
   const name = relative(SRC, file).split(sep).join('/');
   if (name.startsWith('.')) continue;
-  files.push({ name, data: await readFile(file) });
+  files.push({ name, data: stamp(name, await readFile(file)) });
 }
 
 files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -123,5 +162,6 @@ await writeFile(OUT, buildZip(files));
 
 const total = files.reduce((sum, file) => sum + file.data.length, 0);
 console.log(`打包完成 → ${relative(ROOT, OUT)}`);
+console.log(`  构建号 ${BUILD}`);
 console.log(`  文件 ${files.length} 个，原始 ${(total / 1024).toFixed(1)} KB，zip ${((await stat(OUT)).size / 1024).toFixed(1)} KB`);
 for (const file of files) console.log(`  · ${file.name}`);

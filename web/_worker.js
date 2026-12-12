@@ -16,6 +16,9 @@
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+// 打包时由 scripts/pack.mjs 替换成具体时间戳，用于核对线上版本
+const BUILD = '__BUILD__';
+
 const BILI_HEADERS = {
   'User-Agent': UA,
   Referer: 'https://www.bilibili.com/',
@@ -436,7 +439,7 @@ async function handleHealth() {
     }
   }
 
-  return json({ ok: true, cookie: Boolean(cookieState.value), steps });
+  return json({ ok: true, build: BUILD, cookie: Boolean(cookieState.value), steps });
 }
 
 /**

@@ -111,6 +111,24 @@ npx wrangler pages deploy web --project-name=zwc
 >
 > 控制台拖拽走的是 Pages「Direct Upload」，**支持 `_worker.js`**，所以 `/api/video`、`/api/cover` 这两个接口能正常工作。
 
+### 更新部署后怎么确认生效
+
+每次 `npm run pack` 都会生成一个构建号（形如 `20261212T2227`），写进 `index.html` 的 `<meta name="build">`、静态资源的 `?v=` 以及 `_worker.js`。
+
+更新后打开：
+
+```
+https://你的域名/api/health
+```
+
+返回里的 `build` 就是线上正在运行的构建号，和打包输出的一比对就知道有没有更新成功：
+
+```json
+{ "ok": true, "build": "20261212T2227", "cookie": true, "steps": { ... } }
+```
+
+同时 `web/_headers` 把 HTML / JS / CSS 设成 `max-age=0, must-revalidate`，`?v=` 又会给脚本换新地址，正常情况下刷新即生效。若仍看到旧页面，强制刷新一次（Ctrl / ⌘ + Shift + R）。
+
 ### 绑定自定义域名
 
 Workers：Dashboard → Workers & Pages → `zwc` → **Settings** → **Domains & Routes** → **Add custom domain**。

@@ -14,15 +14,15 @@
   "scripts": {
     "dev": "wrangler dev",
     "dev:pages": "wrangler pages dev web",
+    "preview": "node scripts/preview.mjs",
+    "preview:dist": "node scripts/preview-dist.mjs",
     "deploy": "wrangler deploy",
     "deploy:pages": "wrangler pages deploy web --project-name=zwc",
     "pack": "node scripts/pack.mjs",
     "check": "node scripts/check.mjs"
   },
   "devDependencies": {
-    "wrangler": "^4.42.0"
-  },
-  "dependencies": {
+    "wrangler": "^4.42.0",
     "ws": "^8.23.1"
   }
 }
