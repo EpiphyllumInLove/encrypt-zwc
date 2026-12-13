@@ -128,7 +128,8 @@ async function copyText(text) {
 function paintCipher() {
   const canvas = els.cipherCanvas;
   const strip = canvas.parentElement;
-  const symbols = state.cipher.replace(/\s/g, '');
+  // Tags 字符是代理对，必须按码点切分
+  const symbols = Array.from(state.cipher).filter((ch) => ch !== ' ');
   if (!symbols.length) return;
 
   const width = strip.getBoundingClientRect().width;
@@ -218,7 +219,7 @@ function renderVideo(video) {
 function showCipher(text, meta) {
   state.cipher = encryptText(text);
   state.source = text;
-  els.cipherMeta.textContent = `${meta} · ${text.length} 字 · ${state.cipher.length - 2} 字符`;
+  els.cipherMeta.textContent = `${meta} · ${text.length} 字 · ${Array.from(state.cipher).length - 2} 字符`;
   els.encOutput.hidden = false;
   requestAnimationFrame(paintCipher);
 }

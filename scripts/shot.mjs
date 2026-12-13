@@ -101,7 +101,7 @@ if (mode === 'fill') {
       s.checked = true;
       s.dispatchEvent(new Event('change'));
       const t = document.getElementById('decInput');
-      t.value = '这是一段视频简介～ \\u200b\\u200c\\u200d\\u2060\\u200b\\u200c\\u200d\\u2060 结尾';
+      t.value = '这是一段视频简介～ \\u{E0020}\\u{E0021}\\u{E0022}\\u{E0023} 结尾';
       t.dispatchEvent(new Event('paste'));
     })()`,
   });

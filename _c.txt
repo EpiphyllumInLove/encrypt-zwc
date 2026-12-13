@@ -1,0 +1,14 @@
+改用 Unicode Tags 区承载密文
+
+B 站会把 U+200B / U+200C / U+200D / U+2060 从简介里清掉，
+原零宽字符方案已不可用。
+
+- 字母表换成 Tags 区 U+E0020–U+E0023（TAG SPACE / ! / " / #），
+  每符号仍 2 bit；这四个码位已分配，且不会与 emoji 国旗序列混淆
+- 帧 VERSION 升到 2，旧版密文不再兼容
+- Tags 字符在 UTF-16 中是代理对，cipher.js 全面改为按码点处理：
+  新增 toCodePoints()，遍历/截取/对齐容错都用 Array.from
+- app.js 的点阵可视化与字符计数同步改为按码点计算
+- ZW_SET 更名为 SYMBOL_SET，注释与文档改用“隐形字符”表述
+- scripts/check.mjs 的密文断言改为 Tags 区正则
+- README 说明换用原因、新字母表与版本差异

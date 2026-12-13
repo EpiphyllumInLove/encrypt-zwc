@@ -58,7 +58,7 @@ const sample = '【官方 MV】Never Gonna Give You Up - Rick Astley';
 const cipher = encryptText(sample);
 const bareCipher = cipher.slice(1, -1);
 ok('密文首尾各一个空格', cipher.startsWith(' ') && cipher.endsWith(' '));
-ok('密文只含零宽字符', /^[\u200B\u200C\u200D\u2060]+$/.test(bareCipher));
+ok('密文只含隐形符号', /^[\u{E0020}-\u{E0023}]+$/u.test(bareCipher));
 ok('简介内可解出原文', decryptFromText(`简介开头 ${cipher} 简介结尾`) === sample);
 ok('空格被吃掉也能解出', decryptFromText(bareCipher) === sample);
 ok('夹在中文之间也能解出', decryptFromText(`前${bareCipher}后`) === sample);
