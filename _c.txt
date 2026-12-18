@@ -1,0 +1,18 @@
+移除所有 B 站相关逻辑，改为纯文本加解密站
+
+B 站会过滤隐形字符，视频简介藏密文这条路走不通了，
+按需求把站点收敛为纯粹的加密 / 解密工具。
+
+- 删除 web/js/bilibili.js、web/_worker.js、web/.assetsignore
+  以及 /api/video、/api/short、/api/cover、/api/health 全部后端接口
+- 加密页去掉封面、标题、视频信息展示，只保留输入框、密文点阵、复制
+- 解密页只接受含密文的文本；去掉按链接取简介的分支与“查看视频”
+- 输入提示更新：
+  加密 “需要加密的文本” / 解密 “粘贴包含密文的文本”
+  不再出现视频链接、AV/BV 号、封面、视频简介等文案
+- 任意输入都按原文加密（含网址、BV 号、纯数字、emoji、多行）
+- 清理不再使用的 cover / title / plain__link 等样式
+- wrangler.jsonc 改为纯静态 assets 配置（Workers Static Assets）
+- pack 增加 /version.txt 输出构建号；README 重写为纯加解密说明
+- scripts：preview / preview-dist 改为纯静态服务（新增 serve-static.mjs），
+  check 去掉接口测试并新增“无 B 站残留”断言

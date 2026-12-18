@@ -75,35 +75,33 @@ if (mode === 'fill') {
   const result = await send('Runtime.evaluate', {
     expression: `(async () => {
       const input = document.getElementById('encInput');
-      input.value = 'BV1GJ411x7h7';
+      input.value = '妖精今天也要开心';
       document.getElementById('encForm').requestSubmit();
-      await new Promise(r => setTimeout(r, 6000));
+      await new Promise(r => setTimeout(r, 900));
       return document.getElementById('encOutput').hidden ? 'hidden' : 'shown';
     })()`,
     awaitPromise: true,
     returnByValue: true,
   });
   console.log('encrypt output:', result.result?.result?.value);
-  await sleep(2500);
+  await sleep(1200);
 } else if (mode === 'decrypt') {
   await send('Runtime.evaluate', {
-    expression: `(() => {
-      const s = document.getElementById('modeSwitch');
-      s.checked = true;
-      s.dispatchEvent(new Event('change'));
-    })()`,
+    expression: `(() => { location.hash = '#decrypt'; })()`,
   });
-  await sleep(1500);
+  await sleep(1200);
 } else if (mode === 'decrypted') {
   await send('Runtime.evaluate', {
-    expression: `(() => {
-      const s = document.getElementById('modeSwitch');
-      s.checked = true;
-      s.dispatchEvent(new Event('change'));
+    expression: `(async () => {
+      const mod = await import('/js/cipher.js');
+      location.hash = '#decrypt';
+      await new Promise(r => setTimeout(r, 600));
+      const cipher = mod.encryptText('妖精今天也要开心');
       const t = document.getElementById('decInput');
-      t.value = '这是一段视频简介～ \\u{E0020}\\u{E0021}\\u{E0022}\\u{E0023} 结尾';
-      t.dispatchEvent(new Event('paste'));
+      t.value = '这是一段普通文本～ ' + cipher + ' 结尾';
+      document.getElementById('decForm').requestSubmit();
     })()`,
+    awaitPromise: true,
   });
   await sleep(1500);
 }

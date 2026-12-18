@@ -11,6 +11,10 @@
 /css/*
   Cache-Control: public, max-age=0, must-revalidate
 
+# 构建号文件，用于核对线上版本
+/version.txt
+  Cache-Control: no-store
+
 # 图片与字体体积大、改动少，可以放心缓存
 /assets/*
   Cache-Control: public, max-age=604800

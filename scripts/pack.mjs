@@ -3,7 +3,7 @@
  *
  *   node scripts/pack.mjs
  *
- * 产物：dist/zwc-pages.zip（含 index.html、_worker.js、assets、css、js、fonts）
+ * 产物：dist/zwc-pages.zip（含 index.html、_headers、assets、css、js、fonts、version.txt）
  */
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
@@ -127,7 +127,6 @@ const BUILD = buildStamp();
  * 给需要重新加载的文件打上版本号：
  * - index.html：meta + css/js 的 ?v=
  * - js/app.js：静态 import 也要带 ?v=，否则模块缓存会拖住更新
- * - _worker.js：/api/health 里回显 build
  * @param {string} name
  * @param {Buffer} data
  * @returns {Buffer}
@@ -141,8 +140,6 @@ function stamp(name, data) {
   } else if (name === 'js/app.js') {
     next = next.replace(/(from\s+['"])(\.\/[^'"]+\.js)(['"])/g, `$1$2?v=${BUILD}$3`);
     next = next.replaceAll('__BUILD__', BUILD);
-  } else if (name === '_worker.js') {
-    next = next.replaceAll('__BUILD__', BUILD);
   }
 
   return next === text ? data : Buffer.from(next, 'utf8');
@@ -155,6 +152,9 @@ for (const file of absolute) {
   if (name.startsWith('.')) continue;
   files.push({ name, data: stamp(name, await readFile(file)) });
 }
+
+// 构建号单独落一个 /version.txt，部署后可直接访问核对线上版本
+files.push({ name: 'version.txt', data: Buffer.from(`${BUILD}\n`, 'utf8') });
 
 files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 await mkdir(OUT_DIR, { recursive: true });

@@ -384,66 +384,6 @@ body {
   animation: rise 0.45s var(--ease) both;
 }
 
-.cover {
-  position: relative;
-  margin: 0;
-  overflow: hidden;
-  border-radius: 16px;
-  aspect-ratio: 16 / 9;
-  background: linear-gradient(120deg, rgba(255, 240, 246, 0.9), rgba(255, 226, 238, 0.9));
-  box-shadow: 0 14px 30px -20px rgba(190, 100, 140, 0.8);
-}
-
-.cover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
-  pointer-events: none;
-}
-
-.cover__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.7s var(--ease), opacity 0.4s var(--ease);
-}
-
-.cover__img[data-loaded="false"] {
-  opacity: 0;
-}
-
-.cover:hover .cover__img {
-  transform: scale(1.025);
-}
-
-.cover__link {
-  position: absolute;
-  inset: 0;
-}
-
-.title {
-  margin: 0;
-  font-size: clamp(0.98rem, 2.6vw, 1.12rem);
-  font-weight: 300;
-  line-height: 1.6;
-  letter-spacing: 0.03em;
-  color: var(--ink);
-}
-
-/* 文本模式下结果区只留密文 */
-.output[data-kind="text"] .cover,
-.output[data-kind="text"] .title {
-  display: none;
-}
-
-/* 文本模式：给密文区多一点上下留白 */
-.output[data-kind="text"] {
-  gap: 0.7rem;
-}
-
 /* ---------- 密文 ---------- */
 
 .cipher {
@@ -512,20 +452,6 @@ body {
   letter-spacing: 0.03em;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.plain__link {
-  align-self: flex-start;
-  font-size: 0.86rem;
-  color: var(--pink-deep);
-  text-decoration: none;
-  border-bottom: 1px solid currentColor;
-  opacity: 0.8;
-  transition: opacity 0.2s;
-}
-
-.plain__link:hover {
-  opacity: 1;
 }
 
 /* ---------- 页脚 ---------- */

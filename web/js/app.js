@@ -3,8 +3,7 @@
  * © 花林妖精 · CC BY-SA 4.0
  */
 
-import { encryptText, decryptFromText, ALPHABET } from './cipher.js';
-import { resolveVideo, coverSrc, coverProxySrc, isVideoRef } from './bilibili.js';
+import { encryptText, decryptFromText, scanPayloads, ALPHABET } from './cipher.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,10 +15,6 @@ const els = {
   encSubmit: $('encSubmit'),
   encNotice: $('encNotice'),
   encOutput: $('encOutput'),
-  cover: $('cover'),
-  coverImg: $('coverImg'),
-  coverLink: $('coverLink'),
-  videoTitle: $('videoTitle'),
   cipherCanvas: $('cipherCanvas'),
   cipherMeta: $('cipherMeta'),
   copyBtn: $('copyBtn'),
@@ -29,7 +24,6 @@ const els = {
   decNotice: $('decNotice'),
   decOutput: $('decOutput'),
   plainText: $('plainText'),
-  plainLink: $('plainLink'),
   toEncrypt: $('toEncrypt'),
   toDecrypt: $('toDecrypt'),
   toast: $('toast'),
@@ -37,8 +31,6 @@ const els = {
 
 const state = {
   cipher: '',
-  busy: false,
-  source: '',
 };
 
 const DOT_STYLES = [
@@ -47,17 +39,6 @@ const DOT_STYLES = [
   { color: '#b892e0', radius: 1.7 },
   { color: '#7fa8e0', radius: 1.5 },
 ];
-
-/**
- * 加密页结果区：文本模式只留密文，视频模式连封面标题一起显示。
- * @param {'text' | 'video'} kind
- */
-function applyOutputKind(kind) {
-  els.encOutput.dataset.kind = kind;
-  const isVideo = kind === 'video';
-  els.cover.hidden = !isVideo;
-  els.videoTitle.hidden = !isVideo;
-}
 
 /* ------------------------------------------------------------------ */
 /* 反馈                                                                */
@@ -80,23 +61,6 @@ function notice(el, message, tone = 'error') {
   el.hidden = false;
   el.textContent = message;
   el.dataset.tone = tone;
-}
-
-function setBusy(button, busy) {
-  button.disabled = busy;
-  button.classList.toggle('is-loading', busy);
-  button.setAttribute('aria-busy', busy ? 'true' : 'false');
-}
-
-/**
- * 把内部错误码翻译成给人看的话。
- * @param {unknown} error
- */
-function humanize(error) {
-  const message = String(/** @type {any} */ (error)?.message ?? '');
-  if (!message || /^[A-Z0-9_]+$/.test(message)) return '视频信息获取失败，请稍后重试';
-  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return '网络异常，请稍后重试';
-  return message;
 }
 
 async function copyText(text) {
@@ -183,147 +147,54 @@ function paintCipher() {
 /* 加密                                                                */
 /* ------------------------------------------------------------------ */
 
-function renderVideo(video) {
-  els.videoTitle.textContent = video.title || '未知标题';
-  els.coverLink.href = video.url || 'https://www.bilibili.com/';
-  els.coverImg.alt = video.title ? `${video.title} 封面` : '视频封面';
-  els.coverImg.dataset.loaded = 'false';
-
-  const direct = coverSrc(video.cover, 1120);
-  const proxy = coverProxySrc(video.cover, 1120);
-  let triedProxy = false;
-
-  els.coverImg.onload = () => {
-    els.coverImg.dataset.loaded = 'true';
-  };
-  // 图床直连失败（部分网络环境）时换本站代理再试一次
-  els.coverImg.onerror = () => {
-    if (!triedProxy && proxy) {
-      triedProxy = true;
-      els.coverImg.src = proxy;
-      return;
-    }
-    els.coverImg.dataset.loaded = 'true';
-    els.coverImg.src = '/assets/icon-512.png';
-  };
-
-  els.coverImg.src = direct || proxy || '/assets/icon-512.png';
-  applyOutputKind('video');
-}
-
-/**
- * 把明文写进结果区并上屏。
- * @param {string} text
- * @param {string} meta
- */
-function showCipher(text, meta) {
-  state.cipher = encryptText(text);
-  state.source = text;
-  els.cipherMeta.textContent = `${meta} · ${text.length} 字 · ${Array.from(state.cipher).length - 2} 字符`;
-  els.encOutput.hidden = false;
-  requestAnimationFrame(paintCipher);
-}
-
-async function onEncrypt(event) {
+function onEncrypt(event) {
   event.preventDefault();
-  if (state.busy) return;
 
-  const raw = els.encInput.value.trim();
+  const raw = els.encInput.value;
   notice(els.encNotice, '');
 
-  if (!raw) {
-    notice(els.encNotice, '请输入视频链接、AV 号或 BV 号');
+  if (!raw.trim()) {
+    notice(els.encNotice, '请输入需要加密的文本');
     els.encInput.focus();
     return;
   }
 
-  // 纯文本：直接加密，不联网（保留此路径便于自测，界面上不作提示）
-  if (!isVideoRef(raw)) {
-    applyOutputKind('text');
-    showCipher(raw, '文本');
-    return;
-  }
-
-  // 指向视频：取回简介信息，加密标题
-  state.busy = true;
-  setBusy(els.encSubmit, true);
-  els.encOutput.hidden = true;
-
-  try {
-    const video = await resolveVideo(raw);
-    if (!video.title) throw new Error('未找到这个视频');
-    renderVideo(video);
-    showCipher(video.title, video.bvid || `av${video.aid}`);
-  } catch (error) {
-    notice(els.encNotice, humanize(error));
-  } finally {
-    state.busy = false;
-    setBusy(els.encSubmit, false);
-  }
+  state.cipher = encryptText(raw);
+  const symbols = Array.from(state.cipher).length - 2;
+  els.cipherMeta.textContent = `${Array.from(raw).length} 字 · ${symbols} 字符`;
+  els.encOutput.hidden = false;
+  requestAnimationFrame(paintCipher);
 }
 
 /* ------------------------------------------------------------------ */
 /* 解密                                                                */
 /* ------------------------------------------------------------------ */
 
-function showPlain(text, url = '') {
+function showPlain(text) {
   els.plainText.textContent = text;
-  if (url) {
-    els.plainLink.href = url;
-    els.plainLink.textContent = '查看视频';
-    els.plainLink.hidden = false;
-  } else {
-    els.plainLink.hidden = true;
-  }
   els.decOutput.hidden = false;
 }
 
-async function onDecrypt(event) {
+function onDecrypt(event) {
   event?.preventDefault?.();
-  if (state.busy) return;
 
   const raw = els.decInput.value;
   notice(els.decNotice, '');
   els.decOutput.hidden = true;
 
   if (!raw.trim()) {
-    notice(els.decNotice, '请输入视频链接、AV 号或 BV 号');
+    notice(els.decNotice, '请粘贴包含密文的文本');
     els.decInput.focus();
     return;
   }
 
-  // 1. 直接粘了密文（便于测试，不对外提示）
-  const local = decryptFromText(raw);
-  if (local !== null) {
-    showPlain(local);
+  const decoded = decryptFromText(raw);
+  if (decoded !== null) {
+    showPlain(decoded);
     return;
   }
 
-  // 2. 不是视频，文本里也没有可用密文
-  if (!isVideoRef(raw)) {
-    notice(els.decNotice, '请输入视频链接、AV 号或 BV 号');
-    return;
-  }
-
-  // 3. 输入的是视频：拉回简介再找
-  state.busy = true;
-  setBusy(els.decSubmit, true);
-
-  try {
-    const video = await resolveVideo(raw);
-    const decoded = decryptFromText(video.desc);
-    if (decoded !== null) {
-      showPlain(decoded, video.url);
-      return;
-    }
-    notice(els.decNotice, '这个视频的简介里没有密文');
-  } catch (error) {
-    const message = humanize(error);
-    notice(els.decNotice, /视频信息获取失败|网络异常/.test(message) ? '视频信息获取失败' : message);
-  } finally {
-    state.busy = false;
-    setBusy(els.decSubmit, false);
-  }
+  notice(els.decNotice, scanPayloads(raw).length ? '密文已损坏' : '未找到密文');
 }
 
 /* ------------------------------------------------------------------ */
@@ -376,10 +247,10 @@ els.decForm.addEventListener('submit', onDecrypt);
 els.copyBtn.addEventListener('click', async () => {
   if (!state.cipher) return;
   const ok = await copyText(state.cipher);
-  toast(ok ? '已复制，粘贴到简介即可' : '复制失败，请手动选择');
+  toast(ok ? '已复制' : '复制失败，请手动选择');
 });
 
-// 直接粘贴密文时顺手解出来，省得再点确认
+// 粘贴后顺手解出来，省得再点确认
 els.decInput.addEventListener('paste', () => {
   requestAnimationFrame(() => {
     const raw = els.decInput.value;

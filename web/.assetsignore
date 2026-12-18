@@ -1,3 +1,0 @@
-# Workers 部署时不要把 Pages 专用文件当静态资源上传
-_worker.js
-_headers
